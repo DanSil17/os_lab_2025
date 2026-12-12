@@ -1,92 +1,92 @@
-/********************************************************
- * An example source module to accompany...
- *
- * "Using POSIX Threads: Programming with Pthreads"
- *     by Brad nichols, Dick Buttlar, Jackie Farrell
- *     O'Reilly & Associates, Inc.
- *  Modified by A.Kostin
- ********************************************************
- * mutex.c
- *
- * Simple multi-threaded example with a mutex lock.
- */
-#include <errno.h>
-#include <pthread.h>
 #include <stdio.h>
-#include <stdlib.h>
+#include <pthread.h>
+#include <unistd.h>
 
-void do_one_thing(int *);
-void do_another_thing(int *);
-void do_wrap_up(int);
-int common = 0; /* A shared variable for two threads */
-int r1 = 0, r2 = 0, r3 = 0;
+#ifndef USE_MUTEX
+#define USE_MUTEX 1
+#endif
+
+int common = 0;
+
 pthread_mutex_t mut = PTHREAD_MUTEX_INITIALIZER;
 
-int main() {
-  pthread_t thread1, thread2;
+void *do_one_thing(void *arg) {
+    int *pnum_times = arg;
 
-  if (pthread_create(&thread1, NULL, (void *)do_one_thing,
-			  (void *)&common) != 0) {
-    perror("pthread_create");
-    exit(1);
-  }
+    for (int i = 0; i < 50; i++) {
 
-  if (pthread_create(&thread2, NULL, (void *)do_another_thing,
-                     (void *)&common) != 0) {
-    perror("pthread_create");
-    exit(1);
-  }
+#if USE_MUTEX
+        pthread_mutex_lock(&mut);
+#endif
 
-  if (pthread_join(thread1, NULL) != 0) {
-    perror("pthread_join");
-    exit(1);
-  }
+        printf("doing one thing\n");
 
-  if (pthread_join(thread2, NULL) != 0) {
-    perror("pthread_join");
-    exit(1);
-  }
+        int work = *pnum_times;
 
-  do_wrap_up(common);
+        printf("counter = %d\n", work);
 
-  return 0;
+        work++;
+
+        usleep(1000);
+
+        *pnum_times = work;
+
+#if USE_MUTEX
+        pthread_mutex_unlock(&mut);
+#endif
+    }
+
+    return NULL;
 }
 
-void do_one_thing(int *pnum_times) {
-  int i, j, x;
-  unsigned long k;
-  int work;
-  for (i = 0; i < 50; i++) {
-    // pthread_mutex_lock(&mut);
-    printf("doing one thing\n");
-    work = *pnum_times;
-    printf("counter = %d\n", work);
-    work++; /* increment, but not write */
-    for (k = 0; k < 500000; k++)
-      ;                 /* long cycle */
-    *pnum_times = work; /* write back */
-	// pthread_mutex_unlock(&mut);
-  }
+void *do_another_thing(void *arg) {
+    int *pnum_times = arg;
+
+    for (int i = 0; i < 50; i++) {
+
+#if USE_MUTEX
+        pthread_mutex_lock(&mut);
+#endif
+
+        printf("doing another thing\n");
+
+        int work = *pnum_times;
+
+        printf("counter = %d\n", work);
+
+        work++;
+
+        usleep(1000);
+
+        *pnum_times = work;
+
+#if USE_MUTEX
+        pthread_mutex_unlock(&mut);
+#endif
+    }
+
+    return NULL;
 }
 
-void do_another_thing(int *pnum_times) {
-  int i, j, x;
-  unsigned long k;
-  int work;
-  for (i = 0; i < 50; i++) {
-    // pthread_mutex_lock(&mut);
-    printf("doing another thing\n");
-    work = *pnum_times;
-    printf("counter = %d\n", work);
-    work++; /* increment, but not write */
-    for (k = 0; k < 500000; k++)
-      ;                 /* long cycle */
-    *pnum_times = work; /* write back */
-    // pthread_mutex_unlock(&mut);
-  }
-}
+int main(void) {
+    pthread_t thread1, thread2;
 
-void do_wrap_up(int counter) {
-  int total;
-  printf("All done, counter = %d\n", counter);
+    if (pthread_create(&thread1, NULL,
+                       do_one_thing, &common) != 0) {
+        return 1;
+    }
+
+    if (pthread_create(&thread2, NULL,
+                       do_another_thing, &common) != 0) {
+        return 1;
+    }
+
+    pthread_join(thread1, NULL);
+    pthread_join(thread2, NULL);
+
+    printf("All done, counter = %d\n", common);
+
+    pthread_mutex_destroy(&mut);
+
+    return 0;
 }
